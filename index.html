@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d9488">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>工作计时 · NFC签到</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #faf9f7;
+  --surface: #ffffff;
+  --text: #1b1b1b;
+  --text-secondary: #6b6560;
+  --text-muted: #9c9792;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-bg: #e6f4f1;
+  --active: #e8604c;
+  --active-bg: #fef2f0;
+  --border: #e8e4df;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+  --radius: 12px;
+  --radius-lg: 20px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.container {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px 100px;
+}
+
+/* Header */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 20px;
+}
+header h1 {
+  font-family: 'Noto Serif SC', 'Inter', serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+header .date-display {
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: right;
+  line-height: 1.4;
+}
+
+/* NFC Hero — the scan target */
+.nfc-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 0 28px;
+}
+.nfc-ring {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* Idle: waiting for tap */
+.nfc-ring.idle {
+  background: var(--accent-bg);
+  border: 3px dashed var(--accent);
+  animation: breathe-ring 3s ease-in-out infinite;
+}
+@keyframes breathe-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.2); }
+  50% { box-shadow: 0 0 0 20px rgba(13, 148, 136, 0); }
+}
+/* Scanning */
+.nfc-ring.scanning {
+  background: var(--accent);
+  border: 3px solid var(--accent);
+  animation: scan-pulse 0.8s ease-in-out infinite;
+}
+@keyframes scan-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.5); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 24px rgba(13, 148, 136, 0); }
+}
+/* Clocked in */
+.nfc-ring.clocked-in {
+  background: var(--active);
+  border: 3px solid var(--active);
+  animation: active-glow 2s ease-in-out infinite;
+}
+@keyframes active-glow {
+  0%, 100% { box-shadow: 0 4px 20px rgba(232, 96, 76, 0.3); }
+  50% { box-shadow: 0 4px 36px rgba(232, 96, 76, 0.5); }
+}
+
+.nfc-icon {
+  font-size: 40px;
+  margin-bottom: 8px;
+  transition: transform 0.3s;
+}
+.nfc-ring.scanning .nfc-icon { animation: icon-pulse 0.8s ease-in-out infinite; }
+@keyframes icon-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
+.nfc-label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: center;
+  line-height: 1.4;
+  padding: 0 12px;
+}
+.nfc-ring.idle .nfc-label { color: var(--accent); }
+.nfc-ring.scanning .nfc-label,
+.nfc-ring.clocked-in .nfc-label { color: #fff; }
+
+.nfc-time {
+  font-family: 'DM Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  margin-top: 4px;
+}
+.nfc-ring.idle .nfc-time { display: none; }
+.nfc-ring.scanning .nfc-time { display: none; }
+.nfc-ring.clocked-in .nfc-time { color: #fff; display: block; }
+
+.nfc-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 12px;
+  text-align: center;
+  max-width: 260px;
+  line-height: 1.5;
+}
+
+/* Active session card (below hero) */
+.active-panel {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  display: none;
+}
+.active-panel.visible { display: block; }
+.active-panel .active-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.active-panel .active-cat-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--active-bg);
+  color: var(--active);
+}
+.active-panel .active-elapsed {
+  font-family: 'DM Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--text);
+}
+.active-panel .active-start-time {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.note-row { margin-top: 12px; }
+.note-input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg);
+  transition: border-color 0.2s;
+}
+.note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.note-input::placeholder { color: var(--text-muted); }
+
+/* Tag management bar */
+.tag-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 16px;
+  gap: 8px;
+}
+.tag-bar .section-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-chip {
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tag-chip.configured { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.tag-chip .tag-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.5; }
+.tag-chip.configured .tag-dot { opacity: 1; }
+.btn-sm {
+  padding: 6px 14px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.btn-sm:active { transform: scale(0.96); }
+
+/* Tab bar */
+.tab-bar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 20px;
+}
+.tab-btn {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.tab-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+
+/* Panels */
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* Session cards */
+.session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.session-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-left: 3px solid transparent;
+}
+.session-card.cat-lit  { border-left-color: #6366f1; }
+.session-card.cat-exp  { border-left-color: #0d9488; }
+.session-card.cat-meet { border-left-color: #f59e0b; }
+.session-card.cat-admin{ border-left-color: #94a3b8; }
+.session-card .session-info { flex: 1; min-width: 0; }
+.session-card .session-category {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+.session-card .session-time-range {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.session-card .session-duration {
+  font-family: 'DM Mono', monospace;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+.session-card .session-delete {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.session-card .session-delete:active { background: var(--border); }
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+}
+.empty-state .empty-icon { font-size: 40px; margin-bottom: 12px; }
+.empty-state .empty-text { font-size: 15px; margin-bottom: 4px; }
+.empty-state .empty-sub { font-size: 13px; }
+
+/* History */
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.history-header .month-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.month-nav button {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+.month-nav .month-label {
+  font-weight: 600;
+  font-size: 15px;
+  min-width: 100px;
+  text-align: center;
+}
+.day-group { margin-bottom: 20px; }
+.day-group .day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.day-group .day-date {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.day-group .day-total {
+  font-family: 'DM Mono', monospace;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.stat-card .stat-value {
+  font-family: 'DM Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.stat-card .stat-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.category-breakdown {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+}
+.category-breakdown h3 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+.cat-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cat-bar-row:last-child { margin-bottom: 0; }
+.cat-bar-row .cat-label {
+  font-size: 13px;
+  font-weight: 500;
+  width: 90px;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--text-secondary);
+}
+.cat-bar-row .cat-bar-track {
+  flex: 1;
+  height: 8px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.cat-bar-row .cat-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cat-bar-row .cat-hours {
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  width: 50px;
+  flex-shrink: 0;
+}
+.bar-lit  { background: #6366f1; }
+.bar-exp  { background: #0d9488; }
+.bar-meet { background: #f59e0b; }
+.bar-admin{ background: #94a3b8; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 200;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.modal-overlay.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+.modal-sheet {
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 480px;
+  padding: 24px 20px 36px;
+}
+.modal-sheet h3 {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.modal-sheet p {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+.modal-sheet .chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.modal-sheet .chip-option {
+  padding: 10px 18px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.modal-sheet .chip-option.selected {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.modal-sheet .chip-option:active { transform: scale(0.96); }
+.modal-actions {
+  display: flex;
+  gap: 10px;
+}
+.modal-actions button {
+  flex: 1;
+  padding: 12px;
+  border-radius: var(--radius);
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+.modal-actions button:active { transform: scale(0.96); }
+.btn-cancel { background: var(--border); color: var(--text-secondary); }
+.btn-confirm { background: var(--accent); color: #fff; }
+
+/* Export area */
+.export-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1.5px solid var(--border);
+}
+.export-section .section-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  font-family: inherit;
+  transition: all 0.2s;
+}
+.btn:active { transform: scale(0.96); }
+.btn-outline {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  color: var(--text-secondary);
+}
+
+/* Fallback manual button */
+.manual-toggle {
+  margin-top: 16px;
+  text-align: center;
+}
+.manual-toggle a {
+  font-size: 13px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.file-input-hidden { display: none; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  padding: 10px 24px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  z-index: 300;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>工作计时</h1>
+    <div class="date-display" id="headerDate"></div>
+  </header>
+
+  <!-- NFC Hero -->
+  <div class="nfc-hero">
+    <div class="nfc-ring idle" id="nfcRing">
+      <div class="nfc-icon" id="nfcIcon">📱</div>
+      <div class="nfc-label" id="nfcLabel">触碰 NFC 标签<br>开始签到</div>
+      <div class="nfc-time" id="nfcTime">00:00</div>
+    </div>
+    <div class="nfc-sub" id="nfcSub">将手机背部贴近 NFC 标签即可签到或签退</div>
+  </div>
+
+  <!-- Active session -->
+  <div class="active-panel" id="activePanel">
+    <div class="active-header">
+      <span class="active-cat-tag" id="activeCatTag"></span>
+      <span class="active-start-time" id="activeStartTime"></span>
+    </div>
+    <div class="active-elapsed" id="activeElapsed">00:00:00</div>
+    <div class="note-row">
+      <input type="text" class="note-input" id="noteInput" placeholder="备注（可选）…" maxlength="100">
+    </div>
+  </div>
+
+  <!-- Tag bar -->
+  <div class="tag-bar">
+    <span class="section-label">我的标签</span>
+    <div class="tag-chips" id="tagChips"></div>
+    <button class="btn-sm" id="btnWriteTag" onclick="openWriteModal()">写入标签</button>
+  </div>
+
+  <!-- Tab bar -->
+  <div class="tab-bar">
+    <button class="tab-btn active" data-panel="today" onclick="switchTab('today', this)">今日</button>
+    <button class="tab-btn" data-panel="history" onclick="switchTab('history', this)">历史</button>
+    <button class="tab-btn" data-panel="stats" onclick="switchTab('stats', this)">统计</button>
+  </div>
+
+  <!-- Today panel -->
+  <div class="panel active" id="panel-today">
+    <div class="session-list" id="todaySessions"></div>
+    <div class="empty-state" id="todayEmpty">
+      <div class="empty-icon">📋</div>
+      <div class="empty-text">今日暂无记录</div>
+      <div class="empty-sub">触碰 NFC 标签开始签到</div>
+    </div>
+    <div class="manual-toggle">
+      <a onclick="manualClockInOut()">或手动签到/签退（无 NFC 模式）</a>
+    </div>
+  </div>
+
+  <!-- History panel -->
+  <div class="panel" id="panel-history">
+    <div class="history-header">
+      <div class="month-nav">
+        <button onclick="prevMonth()">◀</button>
+        <span class="month-label" id="monthLabel">2026年7月</span>
+        <button onclick="nextMonth()">▶</button>
+      </div>
+    </div>
+    <div id="historyContent"></div>
+  </div>
+
+  <!-- Stats panel -->
+  <div class="panel" id="panel-stats">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-value" id="statToday">0h</div><div class="stat-label">今日</div></div>
+      <div class="stat-card"><div class="stat-value" id="statWeek">0h</div><div class="stat-label">本周</div></div>
+      <div class="stat-card"><div class="stat-value" id="statMonth">0h</div><div class="stat-label">本月</div></div>
+      <div class="stat-card"><div class="stat-value" id="statTotal">0h</div><div class="stat-label">总计</div></div>
+    </div>
+    <div class="category-breakdown">
+      <h3>本月分类统计</h3>
+      <div id="catBreakdown"></div>
+    </div>
+    <div class="export-section">
+      <div class="section-label">数据管理</div>
+      <div class="btn-row">
+        <button class="btn btn-outline" onclick="exportData()">导出 JSON</button>
+        <button class="btn btn-outline" onclick="document.getElementById('importFile').click()">导入 JSON</button>
+        <button class="btn btn-outline" onclick="exportCSV()">导出 CSV</button>
+      </div>
+      <input type="file" class="file-input-hidden" id="importFile" accept=".json" onchange="importData(event)">
+    </div>
+  </div>
+</div>
+
+<!-- Write tag modal -->
+<div class="modal-overlay" id="writeModal">
+  <div class="modal-sheet">
+    <h3>写入 NFC 标签</h3>
+    <p>选择一个工作分类，然后将手机背部贴近空白的 NFC 标签完成写入。</p>
+    <div class="chip-grid" id="writeCatChips"></div>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px;" id="writeStatus">请选择分类后点击"开始写入"</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeWriteModal()">取消</button>
+      <button class="btn-confirm" id="btnStartWrite" onclick="startWriteTag()">开始写入</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Hidden category selector for manual mode -->
+<div id="manualCategoryPicker" style="display:none;">
+  <select id="manualCatSelect"></select>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// NFC Work Tracker — Core Logic
+// ═══════════════════════════════════════════════════
+
+const STORAGE_KEY = 'phd_work_sessions';
+const TAG_STORAGE_KEY = 'phd_tag_configs';
+const CATEGORIES = ['文献阅读与写作', '实验/技术工作', '会议与讨论', '行政与杂务'];
+const CAT_CLASSES = { '文献阅读与写作': 'cat-lit', '实验/技术工作': 'cat-exp', '会议与讨论': 'cat-meet', '行政与杂务': 'cat-admin' };
+const CAT_COLORS = { '文献阅读与写作': 'bar-lit', '实验/技术工作': 'bar-exp', '会议与讨论': 'bar-meet', '行政与杂务': 'bar-admin' };
+const NFC_RECORD_TYPE = 'urn:nfc:ext:work-tracker.phd';
+
+let sessions = [];
+let currentSession = null; // { id, clockIn, category, note, tagId }
+let tagConfigs = {};       // { tagId: category }
+let elapsedInterval = null;
+let historyYear, historyMonth;
+let nfcSupported = false;
+let nfcReader = null;
+let isScanning = false;
+let writeModeCategory = null;
+
+// ═══════════════════════════════════════════════════
+// Persistence
+// ═══════════════════════════════════════════════════
+function loadSessions() {
+  try { sessions = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch(e) { sessions = []; }
+  const active = localStorage.getItem('phd_active_session');
+  if (active) { try { currentSession = JSON.parse(active); } catch(e) { currentSession = null; } }
+}
+
+function saveSessions() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+}
+
+function saveActiveSession() {
+  if (currentSession) localStorage.setItem('phd_active_session', JSON.stringify(currentSession));
+  else localStorage.removeItem('phd_active_session');
+}
+
+function loadTagConfigs() {
+  try { tagConfigs = JSON.parse(localStorage.getItem(TAG_STORAGE_KEY)) || {}; }
+  catch(e) { tagConfigs = {}; }
+}
+
+function saveTagConfigs() {
+  localStorage.setItem(TAG_STORAGE_KEY, JSON.stringify(tagConfigs));
+}
+
+// ═══════════════════════════════════════════════════
+// NFC — Tag Scanning
+// ═══════════════════════════════════════════════════
+async function startNFCScan() {
+  if (!nfcSupported || isScanning) return;
+
+  try {
+    nfcReader = new NDEFReader();
+    isScanning = true;
+
+    nfcReader.onreading = ({ message, serialNumber }) => {
+      handleNFCRead(message, serialNumber);
+    };
+
+    nfcReader.onreadingerror = () => {
+      // Tag read error — silently continue scanning
+    };
+
+    await nfcReader.scan();
+    updateNFCRingUI('idle'); // Ready to scan
+  } catch (err) {
+    console.warn('NFC scan start error:', err);
+    isScanning = false;
+    nfcReader = null;
+    // Don't disable NFC permanently — it might be a transient error
+    // Will retry on next app launch
+  }
+}
+
+function stopNFCScan() {
+  isScanning = false;
+  nfcReader = null;
+}
+
+function handleNFCRead(message, serialNumber) {
+  if (writeModeCategory) {
+    // We're in write mode — but we just read. The modal handles writing separately.
+    return;
+  }
+
+  let category = null;
+  let tagId = null;
+
+  // Try to parse NDEF record for our custom data
+  for (const record of message.records) {
+    if (record.recordType === 'text') {
+      try {
+        const decoder = new TextDecoder(record.encoding || 'utf-8');
+        const text = decoder.decode(record.data);
+        // Check if this is our custom NDEF record
+        const parsed = JSON.parse(text);
+        if (parsed.type === 'work-tracker' && parsed.category) {
+          category = parsed.category;
+          // Use category as a pseudo-ID if no serial
+          tagId = serialNumber || ('cat-' + parsed.category.replace(/\s/g, '-'));
+          break;
+        }
+      } catch(e) { /* not our record */ }
+    }
+  }
+
+  // Fallback: use serial number to look up known tag
+  if (!category && serialNumber && tagConfigs[serialNumber]) {
+    category = tagConfigs[serialNumber];
+    tagId = serialNumber;
+  }
+
+  // Still no match — check if any record has plain text matching a category
+  if (!category) {
+    for (const record of message.records) {
+      if (record.recordType === 'text') {
+        try {
+          const decoder = new TextDecoder(record.encoding || 'utf-8');
+          const text = decoder.decode(record.data).trim();
+          if (CATEGORIES.includes(text)) {
+            category = text;
+            tagId = serialNumber || ('cat-' + text.replace(/\s/g, '-'));
+            break;
+          }
+        } catch(e) {}
+      }
+    }
+  }
+
+  if (!category) {
+    showToast('未识别的 NFC 标签，请先在"写入标签"中配置此标签');
+    return;
+  }
+
+  // Save tag config for future reference
+  if (tagId && !tagConfigs[tagId]) {
+    tagConfigs[tagId] = category;
+    saveTagConfigs();
+    renderTagChips();
+  }
+
+  // Toggle: same category active → clock out; different or none → clock in
+  processNFCToggle(category, tagId);
+}
+
+function processNFCToggle(category, tagId) {
+  updateNFCRingUI('scanning');
+  document.getElementById('nfcSub').textContent = '正在读取标签…';
+
+  setTimeout(() => {
+    if (currentSession && currentSession.category === category && currentSession.tagId === tagId) {
+      // Same tag, same category → clock out
+      clockOut(category, tagId);
+    } else if (currentSession) {
+      // Different category active → auto switch
+      clockOut(currentSession.category, currentSession.tagId);
+      clockIn(category, tagId);
+      showToast('切换至 ' + category);
+    } else {
+      // Nothing active → clock in
+      clockIn(category, tagId);
+    }
+  }, 300); // Brief delay so user sees the scan feedback
+}
+
+// ═══════════════════════════════════════════════════
+// Clock In / Out
+// ═══════════════════════════════════════════════════
+function clockIn(category, tagId) {
+  const now = new Date();
+  currentSession = {
+    id: now.getTime(),
+    date: dateStr(now),
+    clockIn: now.toISOString(),
+    clockOut: null,
+    category: category,
+    tagId: tagId || null,
+    note: '',
+    duration: null
+  };
+  saveActiveSession();
+  updateNFCRingUI('clocked-in');
+  updateActivePanel();
+  startElapsedTimer();
+  renderAll();
+  document.getElementById('nfcSub').textContent = '再次触碰同一标签结束工作 · 触碰其他标签切换任务';
+  showToast('签到 · ' + category);
+}
+
+function clockOut(category, tagId) {
+  if (!currentSession) return;
+  const now = new Date();
+  currentSession.clockOut = now.toISOString();
+  currentSession.duration = Math.round((now - new Date(currentSession.clockIn)) / 60000);
+  currentSession.note = document.getElementById('noteInput').value.trim();
+  sessions.push({ ...currentSession });
+  saveSessions();
+
+  const dur = currentSession.duration;
+  currentSession = null;
+  saveActiveSession();
+  stopElapsedTimer();
+
+  updateNFCRingUI('idle');
+  updateActivePanel();
+  resetNoteInput();
+  renderAll();
+  document.getElementById('nfcSub').textContent = '将手机背部贴近 NFC 标签即可签到或签退';
+  showToast('签退 · ' + category + ' · ' + formatDuration(dur));
+}
+
+// ═══════════════════════════════════════════════════
+// NFC — Tag Writing
+// ═══════════════════════════════════════════════════
+function openWriteModal() {
+  if (!nfcSupported) {
+    showToast('此设备不支持 NFC');
+    return;
+  }
+  writeModeCategory = null;
+  document.getElementById('writeStatus').textContent = '请选择分类后点击"开始写入"';
+  document.getElementById('btnStartWrite').textContent = '开始写入';
+  document.getElementById('btnStartWrite').className = 'btn-confirm';
+
+  // Render category chips
+  const grid = document.getElementById('writeCatChips');
+  grid.innerHTML = CATEGORIES.map(c =>
+    `<div class="chip-option" data-cat="${c}" onclick="selectWriteCategory('${c}', this)">${c}</div>`
+  ).join('');
+
+  document.getElementById('writeModal').classList.add('show');
+}
+
+function closeWriteModal() {
+  writeModeCategory = null;
+  document.getElementById('writeModal').classList.remove('show');
+}
+
+function selectWriteCategory(cat, el) {
+  writeModeCategory = cat;
+  document.querySelectorAll('#writeCatChips .chip-option').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+async function startWriteTag() {
+  if (!writeModeCategory) {
+    document.getElementById('writeStatus').textContent = '请先选择一个工作分类';
+    return;
+  }
+
+  document.getElementById('writeStatus').textContent = '请将手机背部贴近空白 NFC 标签…';
+  document.getElementById('btnStartWrite').textContent = '等待写入…';
+  document.getElementById('btnStartWrite').disabled = true;
+
+  const payload = JSON.stringify({ type: 'work-tracker', category: writeModeCategory, v: 1 });
+
+  try {
+    const ndef = new NDEFReader();
+    await ndef.write(payload);
+    document.getElementById('writeStatus').textContent = '✅ 写入成功！标签已配置为「' + writeModeCategory + '」';
+    document.getElementById('btnStartWrite').textContent = '完成';
+    document.getElementById('btnStartWrite').disabled = false;
+    showToast('标签写入成功 · ' + writeModeCategory);
+    writeModeCategory = null;
+    // Close modal after short delay
+    setTimeout(closeWriteModal, 1500);
+  } catch (err) {
+    document.getElementById('writeStatus').textContent = '❌ 写入失败，请重试（确保标签可写入且未远离手机）';
+    document.getElementById('btnStartWrite').textContent = '重试写入';
+    document.getElementById('btnStartWrite').disabled = false;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// Manual fallback (no NFC)
+// ═══════════════════════════════════════════════════
+function manualClockInOut() {
+  if (currentSession) {
+    const cat = confirm('当前正在「' + currentSession.category + '」，确定签退吗？');
+    if (cat) clockOut(currentSession.category, currentSession.tagId);
+  } else {
+    // Show category picker
+    const cats = CATEGORIES.map((c, i) => (i+1) + '. ' + c).join('\n');
+    const choice = prompt('请选择工作分类（输入编号）：\n' + cats + '\n\n或输入自定义分类：');
+    if (!choice) return;
+    let category;
+    const num = parseInt(choice);
+    if (num >= 1 && num <= CATEGORIES.length) {
+      category = CATEGORIES[num - 1];
+    } else {
+      category = choice.trim();
+    }
+    clockIn(category, null);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// Elapsed Timer
+// ═══════════════════════════════════════════════════
+function startElapsedTimer() {
+  updateElapsed();
+  elapsedInterval = setInterval(updateElapsed, 1000);
+}
+
+function stopElapsedTimer() {
+  if (elapsedInterval) { clearInterval(elapsedInterval); elapsedInterval = null; }
+}
+
+function updateElapsed() {
+  if (!currentSession) return;
+  const elapsed = Math.floor((Date.now() - new Date(currentSession.clockIn)) / 1000);
+  const h = Math.floor(elapsed / 3600);
+  const m = Math.floor((elapsed % 3600) / 60);
+  const s = elapsed % 60;
+  document.getElementById('activeElapsed').textContent =
+    String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  document.getElementById('nfcTime').textContent =
+    String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+
+// ═══════════════════════════════════════════════════
+// UI Updates
+// ═══════════════════════════════════════════════════
+function updateNFCRingUI(state) {
+  const ring = document.getElementById('nfcRing');
+  const icon = document.getElementById('nfcIcon');
+  const label = document.getElementById('nfcLabel');
+  ring.className = 'nfc-ring ' + state;
+
+  if (state === 'idle') {
+    icon.textContent = '📱';
+    label.innerHTML = '触碰 NFC 标签<br>开始签到';
+    document.getElementById('nfcTime').style.display = 'none';
+  } else if (state === 'scanning') {
+    icon.textContent = '📡';
+    label.innerHTML = '读取中…';
+    document.getElementById('nfcTime').style.display = 'none';
+  } else if (state === 'clocked-in') {
+    icon.textContent = '⏱️';
+    label.innerHTML = '工作中 · 再次触碰结束';
+    document.getElementById('nfcTime').style.display = 'block';
+  }
+}
+
+function updateActivePanel() {
+  const panel = document.getElementById('activePanel');
+  if (currentSession) {
+    panel.classList.add('visible');
+    document.getElementById('activeCatTag').textContent = '🔖 ' + currentSession.category;
+    document.getElementById('activeStartTime').textContent = '签到 ' + fmtTime(new Date(currentSession.clockIn));
+    document.getElementById('noteInput').value = currentSession.note || '';
+  } else {
+    panel.classList.remove('visible');
+  }
+}
+
+function renderTagChips() {
+  const container = document.getElementById('tagChips');
+  const configured = Object.entries(tagConfigs);
+  if (configured.length === 0) {
+    container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">暂无已配置标签</span>';
+    return;
+  }
+  const seen = new Set();
+  const unique = configured.filter(([id, cat]) => {
+    if (seen.has(cat)) return false;
+    seen.add(cat);
+    return true;
+  });
+  container.innerHTML = unique.map(([id, cat]) =>
+    `<span class="tag-chip configured"><span class="tag-dot"></span>${cat}</span>`
+  ).join('');
+}
+
+function resetNoteInput() {
+  document.getElementById('noteInput').value = '';
+}
+
+// ═══════════════════════════════════════════════════
+// Tab Switching
+// ═══════════════════════════════════════════════════
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name === 'history') renderHistory();
+  if (name === 'stats') renderStats();
+  if (name === 'today') renderToday();
+}
+
+// ═══════════════════════════════════════════════════
+// Rendering — Today
+// ═══════════════════════════════════════════════════
+function renderAll() {
+  renderToday();
+  renderStats();
+}
+
+function renderToday() {
+  const today = dateStr(new Date());
+  const todaySessions = sessions.filter(s => s.date === today);
+  const list = document.getElementById('todaySessions');
+  const empty = document.getElementById('todayEmpty');
+
+  if (todaySessions.length === 0 && !currentSession) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+  } else {
+    empty.style.display = 'none';
+    let html = '';
+    todaySessions.sort((a,b) => b.id - a.id).forEach(s => {
+      const cin = new Date(s.clockIn);
+      const cout = s.clockOut ? new Date(s.clockOut) : null;
+      const timeRange = fmtTime(cin) + ' – ' + (cout ? fmtTime(cout) : '进行中');
+      html += `
+        <div class="session-card ${CAT_CLASSES[s.category] || ''}">
+          <div class="session-info">
+            <div class="session-category">${s.category}</div>
+            <div class="session-time-range">${timeRange}${s.note ? ' · ' + s.note : ''}</div>
+          </div>
+          <div class="session-duration">${s.duration ? formatDuration(s.duration) : '—'}</div>
+          <button class="session-delete" onclick="deleteSession(${s.id})" title="删除">×</button>
+        </div>`;
+    });
+    if (currentSession && currentSession.date === today) {
+      const cin = new Date(currentSession.clockIn);
+      html += `
+        <div class="session-card ${CAT_CLASSES[currentSession.category] || ''}" style="opacity:0.8">
+          <div class="session-info">
+            <div class="session-category">${currentSession.category}</div>
+            <div class="session-time-range">${fmtTime(cin)} – 进行中</div>
+          </div>
+          <div class="session-duration" style="color:var(--active)">计时中</div>
+        </div>`;
+    }
+    list.innerHTML = html;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// Rendering — History
+// ═══════════════════════════════════════════════════
+function renderHistory() {
+  const now = new Date();
+  const y = historyYear ?? now.getFullYear();
+  const m = historyMonth ?? (now.getMonth() + 1);
+  document.getElementById('monthLabel').textContent = y + '年' + m + '月';
+
+  const monthSessions = sessions.filter(s => {
+    const d = new Date(s.date);
+    return d.getFullYear() === y && (d.getMonth() + 1) === m;
+  });
+
+  const groups = {};
+  monthSessions.forEach(s => {
+    if (!groups[s.date]) groups[s.date] = [];
+    groups[s.date].push(s);
+  });
+
+  const dates = Object.keys(groups).sort().reverse();
+  let html = '';
+  if (dates.length === 0) {
+    html = '<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">该月暂无记录</div></div>';
+  } else {
+    dates.forEach(date => {
+      const dayTotal = groups[date].reduce((sum, s) => sum + (s.duration || 0), 0);
+      const d = new Date(date);
+      const dayNames = ['日','一','二','三','四','五','六'];
+      const dayLabel = (d.getMonth()+1) + '月' + d.getDate() + '日 周' + dayNames[d.getDay()];
+      html += `<div class="day-group"><div class="day-header"><span class="day-date">${dayLabel}</span><span class="day-total">${formatDuration(dayTotal)}</span></div>`;
+      groups[date].sort((a,b) => b.id - a.id).forEach(s => {
+        const cin = new Date(s.clockIn);
+        const cout = s.clockOut ? new Date(s.clockOut) : null;
+        html += `<div class="session-card ${CAT_CLASSES[s.category] || ''}" style="margin-bottom:6px">
+          <div class="session-info"><div class="session-category">${s.category}</div><div class="session-time-range">${fmtTime(cin)} – ${cout ? fmtTime(cout) : '—'}${s.note ? ' · ' + s.note : ''}</div></div>
+          <div class="session-duration">${s.duration ? formatDuration(s.duration) : '—'}</div>
+          <button class="session-delete" onclick="deleteSession(${s.id})" title="删除">×</button>
+        </div>`;
+      });
+      html += '</div>';
+    });
+  }
+  document.getElementById('historyContent').innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════
+// Rendering — Stats
+// ═══════════════════════════════════════════════════
+function renderStats() {
+  const now = new Date();
+  const today = dateStr(now);
+  const todayTotal = sessions.filter(s => s.date === today).reduce((s, sess) => s + (sess.duration||0), 0);
+
+  const dayOfWeek = now.getDay();
+  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(now); monday.setDate(now.getDate() + mondayOffset);
+  const mondayStr = dateStr(monday);
+  const weekTotal = sessions.filter(s => s.date >= mondayStr).reduce((s, sess) => s + (sess.duration||0), 0);
+
+  const monthStart = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-01';
+  const monthSessions = sessions.filter(s => s.date >= monthStart);
+  const monthTotal = monthSessions.reduce((s, sess) => s + (sess.duration||0), 0);
+
+  const allTotal = sessions.reduce((s, sess) => s + (sess.duration||0), 0);
+
+  document.getElementById('statToday').textContent = formatHours(todayTotal);
+  document.getElementById('statWeek').textContent = formatHours(weekTotal);
+  document.getElementById('statMonth').textContent = formatHours(monthTotal);
+  document.getElementById('statTotal').textContent = formatHours(allTotal);
+
+  const catTotals = {};
+  CATEGORIES.forEach(c => catTotals[c] = 0);
+  monthSessions.forEach(s => { catTotals[s.category] = (catTotals[s.category]||0) + (s.duration||0); });
+  const maxCat = Math.max(...Object.values(catTotals), 1);
+
+  let catHtml = '';
+  const allCats = [...new Set([...CATEGORIES, ...monthSessions.map(s => s.category)])];
+  allCats.forEach(c => {
+    const mins = catTotals[c] || 0;
+    const pct = Math.round((mins / maxCat) * 100);
+    catHtml += `<div class="cat-bar-row">
+      <span class="cat-label">${c}</span>
+      <div class="cat-bar-track"><div class="cat-bar-fill ${CAT_COLORS[c] || 'bar-admin'}" style="width:${pct}%"></div></div>
+      <span class="cat-hours">${formatHoursRaw(mins)}</span></div>`;
+  });
+  document.getElementById('catBreakdown').innerHTML = catHtml || '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px">本月暂无数据</div>';
+}
+
+// ═══════════════════════════════════════════════════
+// Session Deletion & Month Nav
+// ═══════════════════════════════════════════════════
+function deleteSession(id) {
+  if (!confirm('确定删除这条记录吗？此操作不可撤销。')) return;
+  sessions = sessions.filter(s => s.id !== id);
+  saveSessions();
+  renderAll();
+  showToast('记录已删除');
+}
+
+function prevMonth() {
+  if (!historyMonth) { const n = new Date(); historyYear = n.getFullYear(); historyMonth = n.getMonth()+1; }
+  historyMonth--;
+  if (historyMonth < 1) { historyMonth = 12; historyYear--; }
+  renderHistory();
+}
+
+function nextMonth() {
+  if (!historyMonth) { const n = new Date(); historyYear = n.getFullYear(); historyMonth = n.getMonth()+1; }
+  historyMonth++;
+  if (historyMonth > 12) { historyMonth = 1; historyYear++; }
+  renderHistory();
+}
+
+// ═══════════════════════════════════════════════════
+// Export / Import
+// ═══════════════════════════════════════════════════
+function exportData() {
+  const data = JSON.stringify(sessions, null, 2);
+  const blob = new Blob([data], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'work-sessions-' + dateStr(new Date()) + '.json';
+  a.click();
+  showToast('数据已导出');
+}
+
+function exportCSV() {
+  let csv = '日期,签到时间,签退时间,分类,时长(分钟),备注\n';
+  sessions.sort((a,b) => a.id - b.id).forEach(s => {
+    const row = [ s.date,
+      new Date(s.clockIn).toLocaleTimeString('zh-CN', {hour12:false}),
+      s.clockOut ? new Date(s.clockOut).toLocaleTimeString('zh-CN', {hour12:false}) : '',
+      s.category, s.duration || '',
+      '"' + (s.note || '').replace(/"/g, '""') + '"'
+    ];
+    csv += row.join(',') + '\n';
+  });
+  const blob = new Blob(['﻿' + csv], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'work-sessions-' + dateStr(new Date()) + '.csv';
+  a.click();
+  showToast('CSV 已导出');
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!Array.isArray(data)) throw new Error('格式错误');
+      const seen = new Set(sessions.map(s => s.id));
+      data.forEach(s => { if (!seen.has(s.id)) { sessions.push(s); seen.add(s.id); } });
+      saveSessions();
+      renderAll();
+      showToast('已导入 ' + data.length + ' 条记录');
+    } catch(err) {
+      showToast('导入失败：文件格式不正确');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ═══════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════
+function dateStr(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function fmtTime(d) { return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+function formatDuration(m) { if (!m && m !== 0) return '—'; return Math.floor(m/60) + 'h ' + (m%60) + 'm'; }
+function formatHours(m) { if (!m) return '0h'; const h = (m/60).toFixed(1); return h.endsWith('.0') ? h.slice(0,-2)+'h' : h+'h'; }
+function formatHoursRaw(m) { if (!m) return '0h'; return (m/60).toFixed(1) + 'h'; }
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timeout);
+  t._timeout = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function updateHeaderDate() {
+  const now = new Date();
+  const dayNames = ['日','一','二','三','四','五','六'];
+  document.getElementById('headerDate').textContent =
+    now.getFullYear() + '年' + (now.getMonth()+1) + '月' + now.getDate() + '日 周' + dayNames[now.getDay()];
+}
+
+// ═══════════════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════════════
+function init() {
+  loadSessions();
+  loadTagConfigs();
+
+  // Check NFC support
+  nfcSupported = ('NDEFReader' in window);
+
+  updateHeaderDate();
+  renderTagChips();
+
+  if (currentSession) {
+    updateNFCRingUI('clocked-in');
+    updateActivePanel();
+    startElapsedTimer();
+    document.getElementById('noteInput').value = currentSession.note || '';
+    document.getElementById('nfcSub').textContent = '再次触碰同一标签结束工作 · 触碰其他标签切换任务';
+  } else {
+    updateNFCRingUI('idle');
+  }
+
+  renderAll();
+  historyYear = new Date().getFullYear();
+  historyMonth = new Date().getMonth() + 1;
+
+  if (nfcSupported) {
+    startNFCScan();
+  } else {
+    updateNFCRingUI('idle');
+    document.getElementById('nfcIcon').textContent = '📋';
+    document.getElementById('nfcLabel').innerHTML = '此设备不支持 NFC<br>请使用手动签到';
+    document.getElementById('nfcSub').textContent = 'NFC 功能需要 Android Chrome 浏览器 + 支持 NFC 的手机';
+  }
+
+  setInterval(updateHeaderDate, 60000);
+}
+
+// Note input live sync to active session
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('noteInput').addEventListener('input', function() {
+    if (currentSession) {
+      currentSession.note = this.value.trim();
+      saveActiveSession();
+    }
+  });
+});
+
+init();
+
+// Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
